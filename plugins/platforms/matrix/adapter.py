@@ -2761,6 +2761,21 @@ class MatrixAdapter(BasePlatformAdapter):
         metadata: Optional[dict[str, Any]] = None) -> None:
         """Apply Matrix reply/thread relation metadata to an outbound payload."""
         thread_id = str((metadata or {}).get("thread_id") or "")
+        # Only room event IDs are legal relation targets. A session-store
+        # message ID here would name an event no client can resolve, and some
+        # clients render such a message as unreadable instead of showing it.
+        if reply_to and not (isinstance(reply_to, str) and reply_to.startswith("$")):
+            logger.warning(
+                "Matrix: dropping reply target %r that is not a Matrix event ID",
+                str(reply_to)[:48],
+            )
+            reply_to = None
+        if thread_id and not (isinstance(thread_id, str) and thread_id.startswith("$")):
+            logger.warning(
+                "Matrix: dropping thread root %r that is not a Matrix event ID",
+                thread_id[:48],
+            )
+            thread_id = ""
         if reply_to:
             msg_content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
         if thread_id:
@@ -2769,7 +2784,7 @@ class MatrixAdapter(BasePlatformAdapter):
             relates_to["event_id"] = thread_id
             relates_to["is_falling_back"] = True
             # Non-thread clients render the reply fallback; default it to the thread root.
-            relates_to.setdefault("m.in_reply_to", {"event_id": reply_to or thread_id})
+            relates_to.setdefault("m.in_reply_to", {"event_id": thread_id})
             msg_content["m.relates_to"] = relates_to
 
     def _extract_outbound_mentions(self, text: str) -> list[str]:
